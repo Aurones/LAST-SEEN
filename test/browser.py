@@ -161,6 +161,13 @@ def run(browser, url, screenshots, engine, network_cutoff):
     open_app(page, "notes")
     page.get_by_text("У служебного входа", exact=True).click()
     expect(page.get_by_role("textbox", name="Текст заметки")).to_have_value("Сравнить время отправки и оригинал.")
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    click(page, "note-delete")
+    expect(page.get_by_role("textbox", name="Заголовок")).to_have_value("У служебного входа")
+    page.once("dialog", lambda dialog: dialog.accept())
+    click(page, "note-delete")
+    wait_page(page, "notes")
+    assert page.evaluate("JSON.parse(localStorage.lastseen_episode01).notes.length") == 0
     open_app(page, "messages")
     search = page.get_by_role("searchbox")
     search.fill("Алина")
@@ -207,6 +214,7 @@ def run(browser, url, screenshots, engine, network_cutoff):
         click(page, "open", "feedArchive")
         click(page, "article", "search")
         click(page, "collect", "news")
+        expect(page.locator("#incoming")).to_have_attribute("data-who", "unknown")
         open_app(page, "browser")
         click(page, "open", "history")
         expect(page.get_by_role("button", name="Полиция ищет очевидцев у «Северного»")).to_be_visible()
@@ -323,7 +331,7 @@ def run(browser, url, screenshots, engine, network_cutoff):
     wait_page(pending, "menu")
     click(pending, "continue")
     banner = pending.locator("#incoming")
-    expect(banner).to_be_visible(timeout=12000)
+    expect(banner).to_be_visible(timeout=27000)
     expect(banner).to_have_attribute("data-who", "unknown")
     banner.click()
     wait_page(pending, "thread")
@@ -357,7 +365,7 @@ def run(browser, url, screenshots, engine, network_cutoff):
     wait_page(offline, "menu")
     offline.wait_for_function("navigator.serviceWorker.controller !== null", timeout=15000)
     offline.evaluate("""async () => {
-        const cache = await caches.open("last-seen-episode01-1.3.0");
+        const cache = await caches.open("last-seen-episode01-1.4.0");
         await cache.put("./index.html", new Response("<h1>OUTDATED</h1>", {headers: {"Content-Type": "text/html"}}));
     }""")
     offline.reload()

@@ -1,6 +1,6 @@
 import { people, story, endings, morning, closing } from "./people.mjs";
 import { photos, articles, oldNotes, clues, connections } from "./materials.mjs";
-import { availableClue, archiveOpen, localTime, messageTime, replied, responseLines, VERSION } from "./game.mjs";
+import { nextLead, availableClue, archiveOpen, localTime, messageTime, replied, responseLines, VERSION } from "./game.mjs";
 
 const glyphs = {
   messages: '<path d="M5 5h14a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-7l-5 4v-4H5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z" fill="currentColor" stroke="none"/>',
@@ -133,6 +133,7 @@ export function view(page, state, settings, ui) {
         <div class="home-coach">${hint(state, settings, "messages", "Открой Сообщения.")}
         ${hint(state, settings, "photo", "В сообщении есть зацепка. Открой Фото и найди снимок лестницы.")}
         ${hint(state, settings, "journal", "Открой Журнал и посмотри, что сохранилось.")}</div>
+        ${settings.hints && state.tutorial === "done" ? go(`<strong>Следующий шаг</strong>${nextLead(state)}`, "journal", "lead") : ""}
         <nav class="dock" aria-label="Док">${tiles(["calls", "messages", "browser"], true)}</nav>`;
     },
     messages: () => `${head("Сообщения")}
@@ -206,7 +207,7 @@ export function view(page, state, settings, ui) {
     note: () => {
       const original = oldNotes[ui.note];
       const personal = state.notes.find(item => item.id === ui.note);
-      return `${head("Заметки", back("Все", "notes"))}${original
+      return `${head("Заметки", back("Все", "notes"), personal ? button("Удалить", "note-delete", "", "text-button remove") : "")}${original
         ? `<article class="note-body">${stamp(original.date)}<h2>${original.title}</h2><p>${original.text}</p>${original.clue ? saved(state, original.clue) : ""}</article>`
         : `<article class="note-body">${stamp(`Создано ${noteDate(personal.created)} · изменено ${noteDate(personal.updated)}`)}
           <input id="note-title" aria-label="Заголовок" placeholder="Заголовок" value="${esc(personal.title)}" maxlength="120">
@@ -215,6 +216,11 @@ export function view(page, state, settings, ui) {
     journal: () => {
       const items = state.clues.map(id => ({ id, ...clues[id] }));
       return `${head("Журнал")}
+        <section class="lead">
+          <strong>Дело «Северный» · 13 ноября</strong>
+          <p>${state.clues.includes("account") ? "Марк признался, что отправил снимок. Выясни, что свидетели могут подтвердить о самом падении." : "Дениса нашли у лестницы в 23:24. Через три минуты с твоего номера отправили фото. Кто держал телефон и что доказывает снимок?"}</p>
+          <strong>Следующий шаг</strong><p aria-live="polite">${nextLead(state)}</p>
+        </section>
         ${ui.journalCoach && settings.hints ? '<aside class="coach">Материалы добавляются по мере событий. Журнал отделяет факты от показаний и предположений.</aside>' : ""}
         <div class="tabs">${go("Материалы", "journal", "selected")}${go("Хронология", "timeline")}</div>
         ${items.length ? ["Факты", "Показания", "Предположения"].map(type => {
@@ -249,11 +255,11 @@ export function view(page, state, settings, ui) {
         "Нет. Денис не видел лица, а в журнале нет имени.", "Да. В журнале есть точное время, значит известен и человек.") :
         '<p class="muted">Для второй сверки сохрани слова Дениса в журнале.</p>'}
       ${orderPuzzle(state, ui.sequence)}
-      ${state.comparisons.length === 3 ? go("Вернуться к Нине", "thread", "action") : ""}</article>`,
+      ${state.comparisons.length === 3 ? (state.unlocked.record != null ? go("Вернуться к Нине", "thread", "action") : `<p class="muted">${nextLead(state)}</p>`) : ""}</article>`,
     settings: () => `${head("Настройки", ui.settingsBack === "menu" ? back("Меню", "menu") : "")}
       <div class="settings-list">
         <label>Громкость <input id="volume" type="range" min="0" max="100" value="${settings.volume}"></label>
-        <label>Сюжетные паузы <select id="speed"><option value="normal" ${settings.speed === "normal" ? "selected" : ""}>Обычные</option><option value="fast" ${settings.speed === "fast" ? "selected" : ""}>Короткие</option><option value="instant" ${settings.speed === "instant" ? "selected" : ""}>Без пауз</option></select></label>
+        <label>Сюжетные паузы <select id="speed"><option value="normal" ${settings.speed === "normal" ? "selected" : ""}>12–24 секунды</option><option value="fast" ${settings.speed === "fast" ? "selected" : ""}>Короткие</option><option value="instant" ${settings.speed === "instant" ? "selected" : ""}>Без пауз</option></select></label>
         <label>Уведомления вне игры <input id="alerts" type="checkbox" role="switch" ${settings.alerts && globalThis.Notification?.permission === "granted" ? "checked" : ""} ${ui.canNotify ? "" : "disabled"}></label>
         <p class="device-note">${ui.canNotify ? "Пока вкладка работает в фоне. В игре сообщения появляются сверху." : "В этом браузере доступны баннеры внутри игры."}</p>
         <p class="device-note" id="charge-source"></p>

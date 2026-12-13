@@ -75,12 +75,13 @@ function showNext() {
     dismissBanner();
     return;
   }
-  if (current === "thread") {
+  if (current === "thread" && !queue.get(ui.thread)?.event) {
     queue.delete(ui.thread);
-    if (incoming.dataset.who === ui.thread) dismissBanner();
+    if (incoming.dataset.who === ui.thread && incoming.dataset.event !== "true") dismissBanner();
   }
   if (!incoming.hidden || !queue.size) return;
-  const [who, line] = queue.entries().next().value;
+  const [who, { line, event }] = queue.entries().next().value;
+  incoming.dataset.event = String(event);
   queue.delete(who);
   incoming.dataset.who = who;
   incoming.querySelector("strong").textContent = name(state, who);
@@ -88,15 +89,15 @@ function showNext() {
   incoming.hidden = false;
   bannerTimer = setTimeout(() => { dismissBanner(); showNext(); }, 3700);
 }
-function alertPlayer(who, line) {
+function alertPlayer(who, line, event) {
   if (document.hidden && !practice && settings.alerts && ui.canNotify && Notification.permission === "granted") {
     navigator.serviceWorker.ready.then(worker => worker.showNotification("LAST SEEN · " + name(state, who), {
       body: line, tag: "lastseen-" + who, icon: "./assets/icon-192.png", data: { who }
     })).catch(() => {});
   }
-  if (current === "thread" && ui.thread === who) return;
+  if (!event && current === "thread" && ui.thread === who) return;
   if (incoming.dataset.who === who) dismissBanner();
-  queue.set(who, line);
+  queue.set(who, { line, event });
 }
 function visitMessage(who) {
   if (!started && current === "menu" && saved) resume();
@@ -108,7 +109,11 @@ phone.addEventListener("pointerdown", event => {
     showNext();
   }
 });
-incoming.addEventListener("click", () => visitMessage(incoming.dataset.who));
+incoming.addEventListener("click", () => {
+  const who = incoming.dataset.who;
+  dismissBanner();
+  visitMessage(who);
+});
 navigator.serviceWorker?.addEventListener("message", event => {
   if (event.data?.type === "lastseen-message") visitMessage(event.data.who);
 });
@@ -119,7 +124,7 @@ const isGame = () => started && !shellViews.includes(current) && !(current === "
 function delay() {
   if (settings.speed === "instant") return 0;
   if (settings.speed === "fast") return 650;
-  return 3400 + Math.floor(Math.random() * 3200);
+  return 12000 + Math.floor(Math.random() * 12001);
 }
 
 function notify(message) {
@@ -141,7 +146,10 @@ function deliverMessages() {
   state.lastDelivery = state.minute;
   const arrivals = threads(state).filter(entry => entry.time > since && entry.nodes.some(id =>
     state.unlocked[id] === entry.time || state.answers[id]?.received === entry.time));
-  for (const entry of arrivals) alertPlayer(entry.who, entry.latest);
+  for (const entry of arrivals) {
+    const event = entry.nodes.some(id => state.unlocked[id] === entry.time);
+    alertPlayer(entry.who, entry.latest, event);
+  }
   if (arrivals.length) tone("message");
 }
 
@@ -254,7 +262,7 @@ function update() {
     else if (state.call === "ringing" && oldCall !== "ringing" && isGame()) startRinging();
     else if (isGame()) {
       if (current === "thread") markRead();
-      if (["thread", "messages", "home"].includes(current) && document.activeElement?.id !== "chat-search") render(current, false);
+      if (["thread", "messages", "home", "journal", "compare"].includes(current) && document.activeElement?.id !== "chat-search") render(current, false);
       showNext();
     }
   }
@@ -524,6 +532,15 @@ const handlers = {
     if (!Object.hasOwn(oldNotes, id) && !state.notes.some(item => item.id === id)) return;
     ui.note = id;
     render("note");
+  },
+  "note-delete": () => {
+    const index = state.notes.findIndex(note => note.id === ui.note);
+    if (index < 0 || !window.confirm("Удалить эту заметку? Восстановить её не получится.")) return;
+    state.notes.splice(index, 1);
+    ui.note = "";
+    persist();
+    render("notes");
+    notify("Заметка удалена");
   },
   "note-new": () => {
     const at = Date.now();
