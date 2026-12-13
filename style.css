@@ -293,3 +293,9 @@ body { background: radial-gradient(ellipse at 50% 30%, #26323b, #080b10 78%) fix
 #incoming strong::after { content: "сейчас"; float: right; color: #555d6d; font-size: 12px; font-weight: 400; }
 #incoming span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
 @keyframes arrive { from { opacity: 0; transform: translateY(-45px); } }
+.lead { display: block; margin: 10px 16px 15px; padding: 15px 17px; border-radius: 16px; background: #e4ecfb; color: #162e4e; text-align: left; font-size: 15px; line-height: 1.42; }
+.lead strong { display: block; margin-bottom: 4px; font-size: 14px; color: #0a539e; }
+.lead p + strong { margin-top: 12px; }
+button.lead { background: #101e34eb; color: white; margin-inline: 5px; }
+button.lead strong { color: #a7d4ff; }
+.text-button.remove { color: #b51d36; }

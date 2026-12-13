@@ -1,7 +1,7 @@
 import { story } from "./people.mjs";
 import { clues } from "./materials.mjs";
 
-export const VERSION = "1.3";
+export const VERSION = "1.4";
 export const SAVE_KEY = "lastseen_episode01";
 export const LEGACY_KEY = "lastseen_save";
 export const SETTINGS_KEY = "lastseen_preferences";
@@ -50,16 +50,21 @@ function timestamp(state, at) {
   state.times[++state.minute] = at;
   return state.minute;
 }
-const reveal = (state, id, at) => {
-  if (Object.hasOwn(state.unlocked, id)) return;
-  state.unlocked[id] = { mark: -43, alina: -149 }[id] ?? timestamp(state, at);
-};
-
 function advance(state, at, delay) {
+  function reveal(id) {
+    if (own(state.unlocked, id) || state.pending.some(item => item.kind === "incoming" && item.id === id)) return;
+    if (!delay) {
+      state.unlocked[id] = timestamp(state, at);
+      return;
+    }
+    const last = Math.max(at, ...state.pending.filter(item => item.kind === "incoming").map(item => item.at));
+    state.pending.push({ kind: "incoming", id, at: last + delay });
+  }
+
   if (replied(state, "knock")) {
     mark(state, "S004");
-    reveal(state, "mark", at);
-    reveal(state, "alina", at);
+    reveal("mark");
+    reveal("alina");
   }
   if (replied(state, "mark") && replied(state, "alina")) {
     mark(state, "S006");
@@ -68,7 +73,7 @@ function advance(state, at, delay) {
   }
   if (replied(state, "mark") && replied(state, "alina") && hasClues(state, "photo", "call", "news")) {
     mark(state, "S009");
-    reveal(state, "claim", at);
+    reveal("claim");
   }
   if (replied(state, "claim") && !state.call) {
     mark(state, "S010");
@@ -77,19 +82,19 @@ function advance(state, at, delay) {
   }
   if (["accepted", "declined"].includes(state.call)) {
     mark(state, "S011");
-    reveal(state, "pavel", at);
-    reveal(state, "alinaAgain", at);
+    reveal("pavel");
+    reveal("alinaAgain");
   }
   if (replied(state, "pavel") && hasClues(state, "ledger")) {
-    reveal(state, "denis", at);
-    reveal(state, "markAgain", at);
+    reveal("denis");
+    reveal("markAgain");
   }
-  if (replied(state, "denis") && replied(state, "markAgain") && replied(state, "alinaAgain") && hasClues(state, "flat")) reveal(state, "veraAgain", at);
-  if (replied(state, "veraAgain")) reveal(state, "nia", at);
+  if (replied(state, "denis") && replied(state, "markAgain") && replied(state, "alinaAgain") && hasClues(state, "flat")) reveal("veraAgain");
+  if (replied(state, "veraAgain")) reveal("nia");
   if (archiveOpen(state)) mark(state, "S012");
   if (archiveOpen(state) && state.comparisons.length === 3 && hasClues(state, "export", "account", "witness")) {
     mark(state, "S013");
-    reveal(state, "record", at);
+    reveal("record");
   }
   if (replied(state, "record")) {
     const final = state.answers.record.choice;
@@ -133,7 +138,7 @@ export function unlock(state) {
   if (!Object.hasOwn(state.unlocked, "knock")) {
     state.unlocked.knock = 0;
     const now = Date.now();
-    state.times = { 0: now, "-43": now - 43 * 60000, "-149": now - 149 * 60000 };
+    state.times = { 0: now };
     mark(state, "S002");
   }
   if (state.tutorial === "unlock") state.tutorial = "messages";
@@ -157,9 +162,10 @@ export function hangUp(state, at, delay) {
 export function tick(state, at, delay) {
   let changed = false;
   while (state.pending.length) {
-    const index = state.pending.findIndex(item => item.at <= at);
-    if (index < 0) break;
-    const [event] = state.pending.splice(index, 1);
+    state.pending.sort((a, b) => a.at - b.at);
+    if (state.pending[0].at > at) break;
+    const event = state.pending.shift();
+    if (event.kind === "incoming") state.unlocked[event.id] = timestamp(state, event.at);
     changed = true;
     if (event.kind === "call" && state.call === "scheduled") {
       state.call = "ringing";
@@ -171,7 +177,7 @@ export function tick(state, at, delay) {
       answer.received = timestamp(state, event.at);
       answer.shown++;
       answer.ready = answer.shown === lines.length;
-      if (!answer.ready) state.pending.push({ ...event, at: event.at + Math.round(delay * .65) });
+      if (!answer.ready) state.pending.push({ ...event, at: event.at + Math.min(7000, Math.round(delay * .65)) });
     }
     advance(state, event.at, delay);
   }
@@ -203,6 +209,7 @@ export function readSave(raw) {
       /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|note-\d+-\d+)$/.test(note.id) && typeof note.title === "string" &&
       typeof note.text === "string" && Number.isFinite(note.created) && Number.isFinite(note.updated))) return null;
     if (!state.pending.every(event => Number.isFinite(event?.at) && (event.kind === "call" ||
+      (event.kind === "incoming" && own(story, event.id) && !own(state.unlocked, event.id)) ||
       (event.kind === "reply" && own(state.answers, event.id)))) ||
       !Object.entries(state.answers).every(([id, a]) => a.ready || state.pending.some(e => e.kind === "reply" && e.id === id)) ||
       (state.call === "scheduled" && !state.pending.some(e => e.kind === "call")) ||
@@ -214,22 +221,31 @@ export function readSave(raw) {
 }
 
 export function nextLead(state) {
-  if (!replied(state, "knock")) return "Неизвестный номер ждёт ответа.";
-  if (!replied(state, "mark") || !replied(state, "alina")) return "Сверь свои воспоминания с Марком и Алиной.";
-  if (!hasClues(state, "photo")) return "Алина упоминала оригинал IMG_1148 в Фото.";
-  if (!hasClues(state, "call")) return "Проверь, когда неизвестный номер впервые звонил.";
-  if (!hasClues(state, "news")) return "Найди запрос очевидцев в архиве CityFeed.";
-  if (!replied(state, "claim")) return "Неизвестный номер прислал свою версию.";
-  if (!replied(state, "pavel") || !hasClues(state, "ledger")) return "У Павла есть выписка со смены.";
-  if (!replied(state, "denis") || !replied(state, "markAgain")) return "Денис и Марк могут уточнить детали.";
-  if (!hasClues(state, "flat")) return "Найди оригинал фотографии кухни в галерее.";
-  if (!replied(state, "alinaAgain")) return "Алина написала после публикации CityFeed.";
-  if (!replied(state, "veraAgain")) return "Вера хочет обсудить условия передачи материалов.";
-  if (!replied(state, "nia")) return "В редакции CityFeed ждут твоего ответа.";
-  if (!hasClues(state, "export")) return "Нина прислала закрытую папку в диалог.";
-  if (!hasClues(state, "account", "witness")) return "Отметь, что именно подтвердили Марк и Денис.";
-  if (state.comparisons.length < 3) return "У Нины в папке можно сверить две версии вечера.";
-  return "Нина ждёт твоего решения, как использовать материалы.";
+  const available = id => own(state.unlocked, id) && !state.answers[id];
+  if (available("knock")) return "Сообщения → Неизвестный номер. Узнай, почему тебе пишут о ночи 13 ноября.";
+  if (available("mark")) return "Сообщения → Марк. Спроси, где он был и брал ли твой телефон.";
+  if (available("alina")) return "Сообщения → Алина. Выясни, что она видела у лестницы.";
+  if (replied(state, "knock") && !hasClues(state, "photo")) return "Фото → Служебная лестница → сведения ⓘ. Сохрани в журнал время снимка IMG_1148.";
+  if (hasClues(state, "photo") && !hasClues(state, "call")) return "Телефон → Недавние. Найди пропущенный звонок в 00:17 и сохрани список в журнал.";
+  if (hasClues(state, "call") && !hasClues(state, "news")) return "Браузер → Архив новостей. Сохрани статью от 14 ноября о поиске очевидцев.";
+  if (available("claim")) return "Сообщения → Неизвестный номер. Уточни, какой снимок пришёл с твоего телефона.";
+  if (state.call === "scheduled") return "Ожидай звонка Павла. Он дежурил у лестницы в ночь падения.";
+  if (available("pavel")) return "Сообщения → Павел. Попроси выписку, чтобы проверить время вызова скорой.";
+  if (replied(state, "pavel") && !hasClues(state, "ledger")) return "Сообщения → Павел. Сохрани выписку смены под его ответом.";
+  if (available("alinaAgain")) return "Сообщения → Алина. Попроси уточнить, у кого она видела телефон.";
+  if (available("denis")) return "Сообщения → Денис. Спроси, что он помнит о падении.";
+  if (available("markAgain")) return "Сообщения → Марк. Сверь его слова с выпиской смены.";
+  if (replied(state, "denis") && !hasClues(state, "witness")) return "Сообщения → Денис. Сохрани его показания в журнал.";
+  if (replied(state, "markAgain") && !hasClues(state, "account")) return "Сообщения → Марк. Сохрани его показания о телефоне.";
+  if (replied(state, "claim") && !hasClues(state, "flat")) return "Фото → Кухня Алины → сведения ⓘ. Сохрани дату оригинала и сравни её с датой отправки.";
+  if (available("veraAgain")) return "Сообщения → Вера. Обсуди, что можно раскрыть редакции.";
+  if (available("nia")) return "Сообщения → Нина. Запроси материалы редакции.";
+  if (archiveOpen(state) && !hasClues(state, "export")) return "Сообщения → Нина → Папка редакции. Сохрани данные о пересылке.";
+  if (archiveOpen(state) && state.comparisons.length < 3) return "Папка редакции → Сверить версии. Проверь даты, показания и порядок событий. Готово " + state.comparisons.length + " из 3.";
+  if (available("record")) return "Сообщения → Нина. Реши, что редакция может опубликовать.";
+  if (state.pending.some(item => item.id === "record" && item.kind === "incoming")) return "Сверка закончена. Нина скоро напишет, чтобы согласовать публикацию.";
+  if (state.pending.some(item => item.id === "claim" && item.kind === "incoming")) return "Снимок, звонок и статья в журнале. Дождись сообщения с неизвестного номера.";
+  return "Дождись сообщения. Пока можно сверить время событий в журнале на вкладке «Хронология».";
 }
 
 export function compare(state, id, choice, at = Date.now(), delay = 1100) {

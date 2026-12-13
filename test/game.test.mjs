@@ -65,8 +65,15 @@ test("reply is immutable and incremental delivery survives a reload", () => {
   assert.equal(tick(restored, 265, 100), true);
   assert.equal(restored.answers.knock.ready, true);
   assert.equal(restored.answers.knock.shown, 2);
-  assert.deepEqual(restored.pending, []);
   assert.equal(tick(restored, 300, 100), false);
+  assert.equal(restored.unlocked.mark, undefined);
+  const resumed = readSave(JSON.stringify(restored));
+  assert.equal(tick(resumed, 365, 100), true);
+  assert.equal(resumed.times[resumed.unlocked.mark], 365);
+  assert.equal(resumed.unlocked.alina, undefined);
+  assert.equal(tick(resumed, 465, 100), true);
+  assert.equal(resumed.times[resumed.unlocked.alina], 465);
+  assert.deepEqual(resumed.pending, []);
 });
 
 test("archive and conclusion require sequential actions and deduction", () => {
@@ -131,4 +138,19 @@ test("offline manifest and cache resources exist", async () => {
     const path = match[1].endsWith(".jpg") || /^(icon|wallpaper)/.test(match[1]) ? "assets/" + match[1] : match[1];
     await access(new URL(path, root));
   }
+});
+
+test("the article schedules a single new message that survives reopening the journal", () => {
+  const state = start();
+  answer(state, "knock", "ask");
+  answer(state, "mark", "phone");
+  answer(state, "alina", "ask");
+  for (const clue of ["photo", "call", "news", "flat"]) collect(state, clue, 100, 12000);
+  assert.deepEqual(state.pending, [{ kind: "incoming", id: "claim", at: 12100 }]);
+  const restored = readSave(JSON.stringify(state));
+  assert.equal(tick(restored, 12099, 12000), false);
+  assert.equal(send(restored, "claim", "context", 12099, 0), false);
+  assert.equal(tick(restored, 12100, 12000), true);
+  assert.equal(restored.times[restored.unlocked.claim], 12100);
+  assert.deepEqual(restored.pending, []);
 });
