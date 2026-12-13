@@ -233,3 +233,48 @@ button.call-row { width: calc(100% - 30px); }
 .conversation { flex: 1 0 auto; }
 .chat-head, .composer { flex: none; }
 .sequence { padding-inline-start: 25px; }
+
+/* The photographs on the phone carry through to the chapter covers. */
+body { background: radial-gradient(ellipse at 50% 30%, #26323b, #080b10 78%) fixed; }
+#phone[data-page="menu"], #phone[data-page="intro"], #phone[data-page="splash"] {
+  background: linear-gradient(180deg, #07142255, #0b11166b 36%, #080c12f2 70%, #080c12),
+    linear-gradient(90deg, #060c14aa, transparent), url("./assets/parking.jpg") 55% center / cover;
+}
+.menu { justify-content: space-between; gap: 20px; padding-top: clamp(30px, 10vh, 105px); }
+.menu nav { margin-top: auto; gap: 8px; }
+.menu nav button { padding-inline: 18px; }
+.cover-title h1 { font-weight: 900; letter-spacing: -.075em; text-shadow: 0 3px 28px #0007; }
+.cover-title p { color: #ffbea7; letter-spacing: .22em; }
+.menu-primary { background: #ffb79b; color: #201615; }
+.menu-primary::after, .route::after { content: "→"; float: right; padding-left: 8px; }
+.intro { align-content: end; padding-bottom: 12%; }
+.intro p { text-shadow: 0 1px 5px #000; }
+#phone[data-page="lock"], #phone[data-page="home"] {
+  background: linear-gradient(#07122599, #11152855 55%, #070f23ac), url("./assets/tram.jpg") center / cover;
+}
+#phone[data-page="ending"], #phone[data-page="morning"] {
+  color: #f9f6f1; background: #0c1118;
+}
+.ending, .morning {
+  background: linear-gradient(#080e17a1, #0c1118 245px), url("./assets/tram.jpg") center top / auto 250px no-repeat;
+}
+.morning { padding: 22px; gap: 15px; }
+.morning h1 { margin-bottom: 14px; }
+.morning h2 { font-size: 19px; }
+.morning .last-title { font-size: 29px; letter-spacing: -.03em; }
+.letter, .recording { padding: 16px; background: #1c2733; border-radius: 17px 17px 17px 3px; }
+.letter h2, .recording strong { font-size: 14px; color: #ffbea7; }
+.letter p, .recording p { margin-top: 6px; white-space: pre-line; font-size: 16px; line-height: 1.48; }
+.recording { background: #101923; border: 1px solid #394658; }
+.recording strong::after {
+  content: ""; display: block; height: 28px; margin: 14px 0;
+  background: repeating-linear-gradient(90deg, #f8b497 0 2px, transparent 2px 5px);
+  clip-path: polygon(0 40%,8% 30%,12% 0,17% 30%,22% 16%,29% 42%,35% 12%,43% 35%,54% 3%,61% 40%,70% 8%,84% 39%,90% 13%,100% 44%,100% 58%,90% 89%,84% 60%,70% 90%,61% 57%,54% 98%,43% 67%,35% 79%,29% 59%,22% 84%,17% 70%,12% 98%,8% 65%,0 60%);
+}
+.route { text-align: left; background: #243648; border: 1px solid #48627b; padding: 15px; border-radius: 14px; line-height: 1.35; }
+.route:active, .route:hover { background: #344f68; }
+.feedback { color: #ffbea7; }
+.feedback:empty { display: none; }
+.still { width: 100%; border-radius: 12px; }
+.routes summary { padding: 14px 0; cursor: pointer; }
+.routes .letter { margin: 8px 0; }

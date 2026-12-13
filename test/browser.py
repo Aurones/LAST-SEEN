@@ -261,6 +261,32 @@ def run(browser, url, screenshots, engine, network_cutoff):
     click(page, "open", "menu")
     click(page, "continue")
     title(page, "21:41")
+    def chapter(blocked=False):
+        click(page, "open", "morning")
+        click(page, "chapter", "care" if blocked else "ticket")
+        click(page, "chapter", "cause")
+        expect(page.locator(".feedback")).to_contain_text("звук")
+        page.reload()
+        wait_page(page, "menu")
+        click(page, "continue")
+        wait_page(page, "morning")
+        click(page, "chapter", "reported")
+        if blocked:
+            expect(page.locator('[data-id="public"]')).to_have_count(0)
+        routes = ["quiet", "private"] if blocked else ["quiet", "private", "public"]
+        for index, route in enumerate(routes):
+            if index:
+                click(page, "chapter", "again")
+            click(page, "chapter", route)
+            expect(page.locator(".last-title")).to_be_visible()
+        if blocked:
+            page.once("dialog", lambda dialog: dialog.accept())
+            click(page, "rewind")
+            answer(page, "record", "blame")
+            wait_page(page, "ending")
+        click(page, "open", "menu")
+
+    chapter()
     for decision in ["blame", "withdraw"]:
         page.once("dialog", lambda dialog: dialog.accept())
         new_game(page)
@@ -269,6 +295,8 @@ def run(browser, url, screenshots, engine, network_cutoff):
         save = page.evaluate(f'JSON.parse(localStorage.getItem("{SAVE}"))')
         assert not save["answers"] and not save["notes"] and not save["clues"] and not save["ending"]
         solve(page, decision, False)
+        chapter(decision == "withdraw")
+    expect(page.locator(".version")).to_contain_text("8 ИЗ 8")
     assert not errors, errors
     ctx.close()
 
@@ -317,7 +345,7 @@ def run(browser, url, screenshots, engine, network_cutoff):
     wait_page(offline, "menu")
     offline.wait_for_function("navigator.serviceWorker.controller !== null", timeout=15000)
     offline.evaluate("""async () => {
-        const cache = await caches.open("last-seen-episode01-1.1.0");
+        const cache = await caches.open("last-seen-episode01-1.2.0");
         await cache.put("./index.html", new Response("<h1>OUTDATED</h1>", {headers: {"Content-Type": "text/html"}}));
     }""")
     offline.reload()

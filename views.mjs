@@ -1,4 +1,4 @@
-import { people, story, endings } from "./people.mjs";
+import { people, story, endings, morning, closing } from "./people.mjs";
 import { photos, articles, oldNotes, clues, connections } from "./materials.mjs";
 import { availableClue, archiveOpen, clock, replied, responseLines, VERSION } from "./game.mjs";
 
@@ -102,19 +102,20 @@ function threadView(state, settings, ui) {
 
 export function view(page, state, settings, ui) {
   const pages = {
+    morning: () => secondChapter(state, ui),
     splash: () => '<section class="cover splash"><h1>LAST SEEN</h1><p>EPISODE 01 — 21:41</p></section>',
     menu: () => `<section class="cover menu"><div class="cover-title"><p>EPISODE 01</p><h1 tabindex="-1">LAST<br>SEEN</h1><p>21:41</p></div>
       <nav aria-label="Главное меню">${button("Новая игра", "new", "", "menu-primary")}
       ${button("Продолжить", "continue", "", "", ui.hasSave ? "" : "disabled")}
       ${go("Настройки", "settings")}${go("Об игре", "about")}</nav>
       ${ui.notice ? `<p class="menu-note">${ui.notice}</p>` : ""}
-      <span class="version">1.1 · COMPLETE EXPERIENCE</span></section>`,
+      <span class="version">ДВЕ ГЛАВЫ · ${ui.paths.length} ИЗ 8 ПУТЕЙ</span></section>`,
     about: () => `<section class="cover content-cover">${back("Меню", "menu")}<h1 tabindex="-1">LAST SEEN</h1>
       <p>Вымышленный психологический триллер в интерфейсе телефона. Эпизод 01 — 21:41.</p>
       <p>Город, материалы расследования и персонажи вымышлены. Вызовы и сообщения происходят внутри игры.</p>
       <p>Версия ${VERSION} · Complete Experience</p></section>`,
-    intro: () => `<section class="cover content-cover intro"><p class="kicker">23 НОЯБРЯ</p><h1 tabindex="-1">Всё началось<br>с сообщения.</h1>
-      <p>От той ночи у тебя остались обрывки. Телефон помнит больше.</p>
+    intro: () => `<section class="cover content-cover intro"><p class="kicker">23 НОЯБРЯ</p><h1 tabindex="-1">Кому ты дал<br>свой телефон?</h1>
+      <p>Десять дней назад у служебной лестницы нашли Дениса. Через три минуты с твоего телефона ушла фотография. Ты её не отправлял.</p>
       ${go("Взять телефон", "lock", "menu-primary")}</section>`,
     lock: () => `<section class="lock"><div class="lock-clock" aria-label="Понедельник, 23 ноября, 21:41">${svg("lock")}<p>Понедельник, 23 ноября</p><h1 tabindex="-1">21:41</h1></div>
       <button class="lock-notification" data-action="unlock"><span class="app-icon messages">${svg("messages")}</span>
@@ -263,9 +264,9 @@ export function view(page, state, settings, ui) {
     ending: () => {
       const end = endings[state.ending];
       const scenes = state.ending === "wrong" && state.answers.record.choice === "source" ? end.uncorroborated : end.scenes;
-      return `<section class="cover content-cover ending"><p class="kicker">EPISODE 01 · ЗАВЕРШЁН</p><h1 tabindex="-1">${end.title}</h1><p>${end.subtitle}</p>
+      return `<section class="cover content-cover ending"><p class="kicker">ГЛАВА 01 · 21:41</p><h1 tabindex="-1">${end.title}</h1><p>${end.subtitle}</p>
         ${scenes.map(([time, speaker, line]) => `<article class="epilogue">${stamp(time)}<h2>${speaker}</h2><p>${line}</p></article>`).join("")}
-        ${go("Мои решения", "summary", "menu-primary")}${button("Начать заново", "new", "", "menu-primary")}${go("Главное меню", "menu", "menu-secondary")}</section>`;
+        ${go("Глава 02 · Талон № 418", "morning", "menu-primary")}${go("Мои решения", "summary", "menu-primary")}${button("Начать заново", "new", "", "menu-primary")}${go("Главное меню", "menu", "menu-secondary")}</section>`;
     },
     summary: () => `<section class="cover content-cover">${back("Эпилог", "ending")}<h1 tabindex="-1">Мои решения</h1>
       ${Object.entries(state.answers).map(([id, a]) => `<article class="epilogue"><p class="stamp">${name(state, story[id].who)}</p><p>${story[id].choices[a.choice].text}</p></article>`).join("")}
@@ -315,4 +316,68 @@ function orderPuzzle(state, sequence) {
       (order.length ? button("Убрать последний пункт", "order-undo", "", "text-button") : "") +
       (order.length === 4 ? button("Сверить хронологию", "compare-order", "", "action") : "")}
     </section>`;
+}
+
+
+
+function secondChapter(state, ui) {
+  const branch = morning[state.ending];
+  const { step, answer, route } = state.chapter || { step: "start" };
+  const message = (who, line) => `<article class="letter"><h2>${who}</h2><p>${line}</p></article>`;
+  const option = (label, id) => {
+    const seen = ui.paths.includes(state.ending + "/" + id);
+    return button(label + (seen ? " · пройдено" : ""), "chapter", id, "route");
+  };
+  const recording = `<article class="recording">
+    <strong>Денис · расшифровка · 00:17</strong>
+    <p>Я поставил коробку, чтобы придержать дверь. Слышал, как внизу кто-то побежал. Потом этот свист… и хлопок. Дальше помню потолок в машине.</p>
+    <p>В кармане куртки был талон. Четыре, один, восемь. Я ещё тогда подумал, что это номер нашего автобуса.</p></article>`;
+  let body;
+  if (step === "start") {
+    body = message("Денис", branch.opening) + recording +
+      option("Спросить про талон", "ticket") + option("Сначала узнать, как он", "care");
+  } else if (step === "files") {
+    body = message("Денис", answer === "care" ?
+      "Наконец-то разрешили кофе. Пахнет жжёной бумагой. Выпил две чашки. Спасибо, что спросил. Сейчас перешлю тебе ответ." :
+      "Талон остался в куртке. Куртку выбросили. Кое-что всё-таки сохранилось.") +
+      message(branch.contact, branch.reply) + message("Архив", branch.document) +
+      message("Сервис · 13 ноября, 08:42", "№ 418. Обращение закрыто автоматически. Дубликат № 381. Выезд по основному обращению назначен на 16 ноября.") +
+      '<h2>Что добавить в показания?</h2>' +
+      option("Дверь починили утром 13 ноября", "fixed") +
+      option("До падения уже жаловались на дверь", "reported") +
+      option("Дениса сбила дверь", "cause") +
+      '<p class="feedback" role="status">' + (ui.feedback || "") + '</p>';
+  } else if (step === "decision") {
+    body = message("Денис", "Да. Они закрыли номер, а мы ещё три дня ходили через эту дверь. Почему я упал, я всё равно не помню.") +
+      message("Денис", state.ending === "blocked" ? "Оставим это между нами. Можно забрать документы? Дальше я сам." :
+        "Если отдашь Нине, пусть напечатает только заявку. Голосовое оставь у себя. Я там посередине плачу.") +
+      (state.ending === "blocked" ? "" : option("Передать заявку в CityFeed с согласия Дениса", "public")) +
+      option("Отдать документы Денису для личного обращения", "private") +
+      option("Вернуть всё и предложить встретиться", "quiet");
+  } else {
+    const [title, author, line, photo] = closing[route];
+    const echo = {
+      blocked: "Вера так и не вернула номер. Впервые за эти недели Денис сам выбрал, с кем говорить.",
+      wrong: "Под первой статьёй появилась полная история правок. Марк прочитал твоё сообщение только в декабре.",
+      truth: "Вера забрала копию снимка из редакции. На обороте она подписала обе даты.",
+    };
+    body = `<img class="still" alt="" src="./assets/${photo}.jpg"><h2 class="last-title">${title}</h2>
+      <p>${echo[state.ending]}</p>${message(author, line)}
+      ${answer === "care" ? message("Денис", "P. S. В следующий раз кофе с меня.") : ""}
+      <p class="kicker">КОНЕЦ · ${ui.paths.length} ИЗ 8 ПУТЕЙ</p>
+      <details class="routes"><summary>Карта развязок</summary>
+      ${Object.entries(endings).map(([id, end]) => {
+        const unlocked = Object.keys(closing).filter(key => ui.paths.includes(id + "/" + key));
+        return message(unlocked.length ? end.subtitle : "•••",
+          unlocked.length + " из " + (id === "blocked" ? 2 : 3) + " · " +
+          (unlocked.map(key => closing[key][0]).join(", ") || "Путь не открыт"));
+      }).join("")}</details>` +
+      button("Вернуться к последнему выбору", "chapter", "again", "route") +
+      button("Изменить ответ Нине", "rewind", "", "route") +
+      button("Начать историю заново", "new", "", "menu-primary");
+  }
+  return `<section class="cover content-cover morning">${back("Первая глава", "ending")}
+      <p class="kicker">${step === "done" ? "16 ДЕКАБРЯ" : "25 НОЯБРЯ · 07:12"}</p>
+      <h1 tabindex="-1">${step === "done" ? "Три недели спустя" : "Талон № 418"}</h1>
+      ${body}${go("Главное меню", "menu", "menu-secondary")}</section>`;
 }

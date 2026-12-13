@@ -1,7 +1,7 @@
 import { story } from "./people.mjs";
 import { clues } from "./materials.mjs";
 
-export const VERSION = "1.1";
+export const VERSION = "1.2";
 export const SAVE_KEY = "lastseen_episode01";
 export const LEGACY_KEY = "lastseen_save";
 export const SETTINGS_KEY = "lastseen_preferences";
@@ -189,7 +189,7 @@ export function readSave(raw) {
       (answer.shown ? Number.isInteger(answer.received) : answer.received === null) &&
       answer.ready === (answer.shown === responseLines(state, id).length))) return null;
     if ((state.callAt !== null && (!Number.isInteger(state.callAt) || state.callAt < 0 || state.callAt > state.minute)) ||
-      !state.history.every(id => ["search", "update", "tram"].includes(id)) ||
+      !state.history.every(id => ["search", "update", "tram", "transit"].includes(id)) ||
       !Object.values(state.read).every(Number.isInteger) ||
       !Object.values(state.relations).every(Number.isInteger)) return null;
     if (!state.notes.every(note => typeof note?.id === "string" &&
@@ -200,6 +200,7 @@ export function readSave(raw) {
       !Object.entries(state.answers).every(([id, a]) => a.ready || state.pending.some(e => e.kind === "reply" && e.id === id)) ||
       (state.call === "scheduled" && !state.pending.some(e => e.kind === "call")) ||
       (state.ending && !replied(state, "record"))) return null;
+    if (!validChapter(state.ending, state.chapter)) delete state.chapter;
     return state;
   } catch { return null; }
 }
@@ -230,5 +231,28 @@ export function compare(state, id, choice, at = Date.now(), delay = 1100) {
   if (id === "order" ? choice !== "photo:ledger:export:help" : choice !== "supported") return false;
   state.comparisons.push(id);
   advance(state, at, delay);
+  return true;
+}
+
+export function validChapter(ending, chapter) {
+  if (!chapter || !["truth", "wrong", "blocked"].includes(ending)) return false;
+  if (!["ticket", "care"].includes(chapter.answer)) return false;
+  if (["files", "decision"].includes(chapter.step)) return true;
+  return chapter.step === "done" && ["private", "quiet", "public"].includes(chapter.route)
+    && !(ending === "blocked" && chapter.route === "public");
+}
+
+export function advanceChapter(state, choice) {
+  if (!state.ending) return false;
+  const chapter = state.chapter;
+  if (!chapter && ["ticket", "care"].includes(choice)) {
+    state.chapter = { step: "files", answer: choice };
+  } else if (chapter?.step === "files" && choice === "reported") {
+    chapter.step = "decision";
+  } else if (chapter?.step === "decision" && validChapter(state.ending, { ...chapter, step: "done", route: choice })) {
+    state.chapter = { ...chapter, step: "done", route: choice };
+  } else if (chapter?.step === "done" && choice === "again") {
+    state.chapter = { step: "decision", answer: chapter.answer };
+  } else return false;
   return true;
 }
