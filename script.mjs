@@ -1,8 +1,8 @@
-import { advanceChapter, validChapter, VERSION, SAVE_KEY, LEGACY_KEY, SETTINGS_KEY, fresh, defaults, preferences, clock,
+import { advanceChapter, validChapter, VERSION, SAVE_KEY, LEGACY_KEY, SETTINGS_KEY, fresh, defaults, preferences, localTime,
   readSave, collect, unlock, send, resolveCall, hangUp, tick, archiveOpen, nextLead, replied, compare } from "./game.mjs";
 import { story } from "./people.mjs";
 import { photos, articles, oldNotes } from "./materials.mjs";
-import { view, threads } from "./views.mjs";
+import { view, threads, name } from "./views.mjs";
 
 const phone = document.querySelector("#phone");
 const screen = document.querySelector("#screen");
@@ -31,6 +31,7 @@ function discoveredPaths() {
   } catch { return []; }
 }
 const ui = {
+  canNotify: "Notification" in window && "serviceWorker" in navigator && "showNotification" in ServiceWorkerRegistration.prototype,
   paths: discoveredPaths(), feedback: "",
   notice: draftSave && !saved ? "Сохранение повреждено или несовместимо. Можно начать новую игру."
     : !saved && load(LEGACY_KEY) ? "Найдено сохранение 1.0. Сценарий изменился, поэтому понадобится новая игра." : "",
@@ -39,10 +40,87 @@ const ui = {
   journalCoach: false, search: "", sequence: [],
 };
 
-const systemIcons = '<svg aria-hidden="true" viewBox="0 0 58 17" fill="currentColor"><rect x="0" y="12" width="3" height="4" rx="1"/><rect x="4" y="9" width="3" height="7" rx="1"/><rect x="8" y="6" width="3" height="10" rx="1"/><rect x="12" y="3" width="3" height="13" rx="1"/><path d="M19 7c5-5 10-5 15 0l-1.7 1.7c-4-3.7-7.6-3.7-11.6 0zM22 10c3-2.8 6-2.8 9 0l-1.7 1.6c-2-1.6-3.6-1.6-5.6 0zm3 3c1.1-1.1 2-1.1 3 0l-1.5 1.5z"/><rect x="38" y="4" width="17" height="11" rx="2.5" fill="none" stroke="currentColor"/><rect x="40" y="6" width="8" height="7" rx="1"/><rect x="56" y="7.2" width="1.5" height="4.6" rx=".6"/></svg>';
+const incoming = document.querySelector("#incoming");
+const simulatedStart = Date.now();
+let battery;
+function refreshDevice() {
+  const now = new Date();
+  for (const clock of phone.querySelectorAll("[data-clock]")) clock.textContent = localTime(now);
+  const day = document.querySelector("#today");
+  if (day) day.textContent = now.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+  const charge = status.querySelector(".charge");
+  const level = battery ? Math.round(battery.level * 100) : Math.max(1, 84 - Math.floor((now - simulatedStart) / 180000));
+  if (charge) charge.textContent = (battery?.charging && level < 100 ? "⚡" : "") + level + "%";
+  const source = document.querySelector("#charge-source");
+  if (source) source.textContent = battery ? "Заряд передаёт устройство." : "Браузер скрывает заряд устройства. Показан игровой заряд.";
+}
+navigator.getBattery?.().then(manager => {
+  battery = manager;
+  for (const event of ["levelchange", "chargingchange"]) battery.addEventListener(event, refreshDevice);
+  refreshDevice();
+}).catch(() => {});
+setInterval(refreshDevice, 1000);
+
+let bannerTimer;
+const queue = new Map();
+function dismissBanner() {
+  clearTimeout(bannerTimer);
+  incoming.hidden = true;
+  incoming.querySelector("strong").textContent = "";
+  incoming.querySelector("span").textContent = "";
+  delete incoming.dataset.who;
+}
+function showNext() {
+  if (!isGame() || ["active", "ringing", "lock"].includes(current)) {
+    dismissBanner();
+    return;
+  }
+  if (current === "thread") {
+    queue.delete(ui.thread);
+    if (incoming.dataset.who === ui.thread) dismissBanner();
+  }
+  if (!incoming.hidden || !queue.size) return;
+  const [who, line] = queue.entries().next().value;
+  queue.delete(who);
+  incoming.dataset.who = who;
+  incoming.querySelector("strong").textContent = name(state, who);
+  incoming.querySelector("span").textContent = line;
+  incoming.hidden = false;
+  bannerTimer = setTimeout(() => { dismissBanner(); showNext(); }, 3700);
+}
+function alertPlayer(who, line) {
+  if (document.hidden && !practice && settings.alerts && ui.canNotify && Notification.permission === "granted") {
+    navigator.serviceWorker.ready.then(worker => worker.showNotification("LAST SEEN · " + name(state, who), {
+      body: line, tag: "lastseen-" + who, icon: "./assets/icon-192.png", data: { who }
+    })).catch(() => {});
+  }
+  if (current === "thread" && ui.thread === who) return;
+  if (incoming.dataset.who === who) dismissBanner();
+  queue.set(who, line);
+}
+function visitMessage(who) {
+  if (!started && current === "menu" && saved) resume();
+  if (isGame() && !["active", "ringing", "lock"].includes(current)) handlers.thread(who);
+}
+phone.addEventListener("pointerdown", event => {
+  if (!incoming.hidden && !incoming.contains(event.target)) {
+    dismissBanner();
+    showNext();
+  }
+});
+incoming.addEventListener("click", () => visitMessage(incoming.dataset.who));
+navigator.serviceWorker?.addEventListener("message", event => {
+  if (event.data?.type === "lastseen-message") visitMessage(event.data.who);
+});
+
+const systemIcons = '<span class="signals"><svg aria-hidden="true" viewBox="0 0 36 17" fill="currentColor"><rect x="0" y="12" width="3" height="4" rx="1"/><rect x="4" y="9" width="3" height="7" rx="1"/><rect x="8" y="6" width="3" height="10" rx="1"/><rect x="12" y="3" width="3" height="13" rx="1"/><path d="M19 7c5-5 10-5 15 0l-1.7 1.7c-4-3.7-7.6-3.7-11.6 0zM22 10c3-2.8 6-2.8 9 0l-1.7 1.6c-2-1.6-3.6-1.6-5.6 0zm3 3c1.1-1.1 2-1.1 3 0l-1.5 1.5z"/></svg><span class="charge"></span></span>';
 const shellViews = ["splash", "menu", "about", "intro", "ending", "summary", "morning"];
 const isGame = () => started && !shellViews.includes(current) && !(current === "settings" && ui.settingsBack === "menu");
-const delay = () => ({ normal: 1600, fast: 380, instant: 0 })[settings.speed];
+function delay() {
+  if (settings.speed === "instant") return 0;
+  if (settings.speed === "fast") return 650;
+  return 3400 + Math.floor(Math.random() * 3200);
+}
 
 function notify(message) {
   clearTimeout(noticeTimer);
@@ -58,7 +136,17 @@ function store(key, value) {
   }
 }
 
+function deliverMessages() {
+  const since = state.lastDelivery ?? state.minute;
+  state.lastDelivery = state.minute;
+  const arrivals = threads(state).filter(entry => entry.time > since && entry.nodes.some(id =>
+    state.unlocked[id] === entry.time || state.answers[id]?.received === entry.time));
+  for (const entry of arrivals) alertPlayer(entry.who, entry.latest);
+  if (arrivals.length) tone("message");
+}
+
 function persist() {
+  deliverMessages();
   if (practice) return;
   saved = state;
   ui.hasSave = true;
@@ -123,12 +211,16 @@ function render(next = current, focus = true) {
   phone.dataset.page = next;
   status.hidden = !systemVisible;
   status.innerHTML = practice ? `<button class="practice-exit" data-action="leave-practice">Выйти из обучения</button>${systemIcons}` : next === "lock" ? `<span></span>${systemIcons}`
-    : `<span>${clock(started ? state.minute : 0)}</span>${systemIcons}`;
+    : `<span data-clock></span>${systemIcons}`;
   system.hidden = !systemVisible || (next === "settings" && ui.settingsBack === "menu");
   system.querySelector("button").disabled = ["ringing", "active"].includes(next);
   system.querySelector("button").setAttribute("aria-label", next === "lock" ? "Разблокировать телефон" : "На домашний экран");
   const oldScroll = screen.scrollTop;
   screen.innerHTML = view(next, state, settings, ui);
+  refreshDevice();
+  system.classList.toggle("coaching", next === "thread" && settings.hints && state.tutorial === "home");
+  if (!isGame()) queue.clear();
+  showNext();
   if (next === "thread") screen.scrollTop = screen.scrollHeight;
   else screen.scrollTop = focus ? 0 : oldScroll;
   if (next === "messages" && ui.search) {
@@ -161,10 +253,9 @@ function update() {
     if (state.ending && !shellViews.includes(current)) render("ending");
     else if (state.call === "ringing" && oldCall !== "ringing" && isGame()) startRinging();
     else if (isGame()) {
-      tone("message");
       if (current === "thread") markRead();
       if (["thread", "messages", "home"].includes(current) && document.activeElement?.id !== "chat-search") render(current, false);
-      if (current !== "thread") notify("Новое сообщение");
+      showNext();
     }
   }
   schedule();
@@ -194,6 +285,7 @@ function newRun() {
 function resume() {
   if (!saved) return;
   state = saved;
+  state.lastDelivery = state.minute;
   ui.sequence = [];
   started = true;
   const page = state.chapter ? "morning" : state.ending ? "ending" : state.location === "phone" ? "home" : state.location;
@@ -454,6 +546,14 @@ phone.addEventListener("click", event => {
 phone.addEventListener("input", event => {
   const { id, value, checked } = event.target;
   if (id === "chat-search") { ui.search = value; filterChats(); }
+  if (id === "alerts") {
+    if (!checked) changeSetting("alerts", false);
+    else Notification.requestPermission().then(permission => {
+      event.target.checked = permission === "granted";
+      changeSetting("alerts", event.target.checked);
+      if (!event.target.checked) notify("Разреши уведомления в настройках браузера.");
+    }).catch(() => { event.target.checked = false; notify("Уведомления недоступны."); });
+  }
   if (id === "volume") changeSetting(id, Number(value));
   if (id === "hints" || id === "motion") changeSetting(id, checked);
   if (id === "speed") {

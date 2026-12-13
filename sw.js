@@ -1,7 +1,7 @@
-const CACHE = "last-seen-episode01-1.2.0";
+const CACHE = "last-seen-episode01-1.3.0";
 const entry = "./index.html";
 const files = [
-  entry, "./style.css?v=1.2", "./script.mjs?v=1.2", "./game.mjs", "./views.mjs",
+  entry, "./style.css?v=1.3", "./script.mjs?v=1.3", "./game.mjs", "./views.mjs",
   "./people.mjs", "./materials.mjs", "./manifest.webmanifest",
   ...["wallpaper.svg", "icon.svg", "icon-192.png", "icon-512.png", "parking.jpg",
     "flat.jpg", "tram.jpg", "coffee.jpg", "vera.jpg", "mark.jpg", "alina.jpg",
@@ -36,4 +36,15 @@ self.addEventListener("fetch", event => {
     const cache = await caches.open(CACHE);
     return (await cache.match(request.mode === "navigate" ? new URL(entry, scope) : request)) ?? Response.error();
   }));
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const game = windows.find(client => client.url.startsWith(self.registration.scope));
+    if (!game) return self.clients.openWindow(self.registration.scope);
+    await game.focus();
+    game.postMessage({ type: "lastseen-message", who: event.notification.data?.who });
+  })());
 });
