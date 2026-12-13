@@ -66,6 +66,8 @@ const queue = new Map();
 function dismissBanner() {
   clearTimeout(bannerTimer);
   incoming.hidden = true;
+  incoming.querySelector("strong").textContent = "";
+  incoming.querySelector("span").textContent = "";
   delete incoming.dataset.who;
 }
 function showNext() {
@@ -100,6 +102,12 @@ function visitMessage(who) {
   if (!started && current === "menu" && saved) resume();
   if (isGame() && !["active", "ringing", "lock"].includes(current)) handlers.thread(who);
 }
+phone.addEventListener("pointerdown", event => {
+  if (!incoming.hidden && !incoming.contains(event.target)) {
+    dismissBanner();
+    showNext();
+  }
+});
 incoming.addEventListener("click", () => visitMessage(incoming.dataset.who));
 navigator.serviceWorker?.addEventListener("message", event => {
   if (event.data?.type === "lastseen-message") visitMessage(event.data.who);
