@@ -1,4 +1,4 @@
-import { VERSION, SAVE_KEY, LEGACY_KEY, SETTINGS_KEY, fresh, defaults, preferences, clock,
+import { advanceChapter, validChapter, VERSION, SAVE_KEY, LEGACY_KEY, SETTINGS_KEY, fresh, defaults, preferences, clock,
   readSave, collect, unlock, send, resolveCall, hangUp, tick, archiveOpen, nextLead, replied, compare } from "./game.mjs";
 import { story } from "./people.mjs";
 import { photos, articles, oldNotes } from "./materials.mjs";
@@ -19,7 +19,19 @@ let current = "splash";
 let timer, idleTimer, noticeTimer, ringingTimer, audio, startPoint;
 let storageFailed = false;
 let practice = null;
+const PATHS_KEY = "lastseen_paths";
+function discoveredPaths() {
+  try {
+    const paths = JSON.parse(load(PATHS_KEY));
+    return [...new Set(paths.filter(key => {
+      if (typeof key !== "string") return false;
+      const [ending, route] = key.split("/");
+      return key === ending + "/" + route && validChapter(ending, { step: "done", answer: "care", route });
+    }))];
+  } catch { return []; }
+}
 const ui = {
+  paths: discoveredPaths(), feedback: "",
   notice: draftSave && !saved ? "Сохранение повреждено или несовместимо. Можно начать новую игру."
     : !saved && load(LEGACY_KEY) ? "Найдено сохранение 1.0. Сценарий изменился, поэтому понадобится новая игра." : "",
   hasSave: Boolean(saved), thread: "unknown", draft: "", photo: 0, zoom: false, metadata: false,
@@ -28,7 +40,7 @@ const ui = {
 };
 
 const systemIcons = '<svg aria-hidden="true" viewBox="0 0 58 17" fill="currentColor"><rect x="0" y="12" width="3" height="4" rx="1"/><rect x="4" y="9" width="3" height="7" rx="1"/><rect x="8" y="6" width="3" height="10" rx="1"/><rect x="12" y="3" width="3" height="13" rx="1"/><path d="M19 7c5-5 10-5 15 0l-1.7 1.7c-4-3.7-7.6-3.7-11.6 0zM22 10c3-2.8 6-2.8 9 0l-1.7 1.6c-2-1.6-3.6-1.6-5.6 0zm3 3c1.1-1.1 2-1.1 3 0l-1.5 1.5z"/><rect x="38" y="4" width="17" height="11" rx="2.5" fill="none" stroke="currentColor"/><rect x="40" y="6" width="8" height="7" rx="1"/><rect x="56" y="7.2" width="1.5" height="4.6" rx=".6"/></svg>';
-const shellViews = ["splash", "menu", "about", "intro", "ending", "summary"];
+const shellViews = ["splash", "menu", "about", "intro", "ending", "summary", "morning"];
 const isGame = () => started && !shellViews.includes(current) && !(current === "settings" && ui.settingsBack === "menu");
 const delay = () => ({ normal: 1600, fast: 380, instant: 0 })[settings.speed];
 
@@ -173,6 +185,7 @@ function newRun() {
   ui.search = "";
   ui.sequence = [];
   state = fresh();
+  ui.feedback = "";
   started = true;
   persist();
   render("intro");
@@ -183,7 +196,7 @@ function resume() {
   state = saved;
   ui.sequence = [];
   started = true;
-  const page = state.ending ? "ending" : state.location === "phone" ? "home" : state.location;
+  const page = state.chapter ? "morning" : state.ending ? "ending" : state.location === "phone" ? "home" : state.location;
   render(page);
   if (state.call === "ringing") startRinging();
   if (state.call === "active") {
@@ -296,6 +309,42 @@ function leavePractice() {
 }
 
 const handlers = {
+  rewind: () => {
+    if (state.chapter?.step !== "done") return;
+    if (!window.confirm("Вернуться к решению о публикации? Открытые пути сохранятся.")) return;
+    const record = state.answers.record;
+    state.minute = record.sent - 1;
+    state.relations.nina -= story.record.choices[record.choice].trust;
+    delete state.answers.record;
+    delete state.chapter;
+    state.segment = "S013";
+    state.ending = null;
+    ui.thread = "nina";
+    ui.draft = "";
+    markRead();
+    changed();
+    render("thread");
+  },
+  chapter: choice => {
+    if (current !== "morning") return;
+    if (choice === "fixed" || choice === "cause") {
+      ui.feedback = choice === "fixed" ? "Закрыли дубликат. Проверь дату выезда мастера." :
+        "Денис помнит звук. Причину падения он назвать не может.";
+      screen.querySelector(".feedback").textContent = ui.feedback;
+      screen.querySelector(".feedback").scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (!advanceChapter(state, choice)) return;
+    ui.feedback = "";
+    if (state.chapter.step === "done") {
+      const key = state.ending + "/" + state.chapter.route;
+      ui.paths = [...new Set([...ui.paths, ...discoveredPaths(), key])];
+      store(PATHS_KEY, ui.paths);
+    }
+    persist();
+    tone("message");
+    render("morning");
+  },
   open, home: goHome, unlock: goHome, new: newRun, continue: resume, teach: repeatTutorial, "leave-practice": leavePractice,
   skip: () => { state.tutorial = "done"; persist(); render(current, false); },
   thread: id => {
