@@ -1,16 +1,16 @@
 import { story } from "./people.mjs";
 import { clues } from "./materials.mjs";
 
-export const VERSION = "1.2";
+export const VERSION = "1.3";
 export const SAVE_KEY = "lastseen_episode01";
 export const LEGACY_KEY = "lastseen_save";
 export const SETTINGS_KEY = "lastseen_preferences";
-export const defaults = { volume: 35, speed: "normal", hints: true, motion: true };
+export const defaults = { alerts: false, volume: 35, speed: "normal", hints: true, motion: true };
 const own = (object, id) => typeof id === "string" && Object.hasOwn(object, id);
 
 export function fresh() {
   return {
-    version: 2, segment: "S001", unlocked: {}, answers: {}, read: {}, clues: [],
+    version: 2, times: {}, segment: "S001", unlocked: {}, answers: {}, read: {}, clues: [],
     relations: {}, comparisons: [], pending: [], call: null, callAt: null, ending: null, notes: [], history: [],
     tutorial: "unlock", location: "intro", minute: 0,
   };
@@ -20,6 +20,7 @@ export function preferences(raw) {
   try {
     const data = JSON.parse(raw);
     return {
+      alerts: data?.alerts === true,
       volume: Number.isFinite(data?.volume) ? Math.max(0, Math.min(100, data.volume)) : defaults.volume,
       speed: ["normal", "fast", "instant"].includes(data?.speed) ? data.speed : defaults.speed,
       hints: typeof data?.hints === "boolean" ? data.hints : defaults.hints,
@@ -45,16 +46,20 @@ export function responseLines(state, id) {
   return story[id].choices[choice].lines;
 }
 const mark = (state, segment) => { if (segment > state.segment) state.segment = segment; };
-const reveal = (state, id) => {
+function timestamp(state, at) {
+  state.times[++state.minute] = at;
+  return state.minute;
+}
+const reveal = (state, id, at) => {
   if (Object.hasOwn(state.unlocked, id)) return;
-  state.unlocked[id] = { mark: -43, alina: -149 }[id] ?? ++state.minute;
+  state.unlocked[id] = { mark: -43, alina: -149 }[id] ?? timestamp(state, at);
 };
 
 function advance(state, at, delay) {
   if (replied(state, "knock")) {
     mark(state, "S004");
-    reveal(state, "mark");
-    reveal(state, "alina");
+    reveal(state, "mark", at);
+    reveal(state, "alina", at);
   }
   if (replied(state, "mark") && replied(state, "alina")) {
     mark(state, "S006");
@@ -63,7 +68,7 @@ function advance(state, at, delay) {
   }
   if (replied(state, "mark") && replied(state, "alina") && hasClues(state, "photo", "call", "news")) {
     mark(state, "S009");
-    reveal(state, "claim");
+    reveal(state, "claim", at);
   }
   if (replied(state, "claim") && !state.call) {
     mark(state, "S010");
@@ -72,19 +77,19 @@ function advance(state, at, delay) {
   }
   if (["accepted", "declined"].includes(state.call)) {
     mark(state, "S011");
-    reveal(state, "pavel");
-    reveal(state, "alinaAgain");
+    reveal(state, "pavel", at);
+    reveal(state, "alinaAgain", at);
   }
   if (replied(state, "pavel") && hasClues(state, "ledger")) {
-    reveal(state, "denis");
-    reveal(state, "markAgain");
+    reveal(state, "denis", at);
+    reveal(state, "markAgain", at);
   }
-  if (replied(state, "denis") && replied(state, "markAgain") && replied(state, "alinaAgain") && hasClues(state, "flat")) reveal(state, "veraAgain");
-  if (replied(state, "veraAgain")) reveal(state, "nia");
+  if (replied(state, "denis") && replied(state, "markAgain") && replied(state, "alinaAgain") && hasClues(state, "flat")) reveal(state, "veraAgain", at);
+  if (replied(state, "veraAgain")) reveal(state, "nia", at);
   if (archiveOpen(state)) mark(state, "S012");
   if (archiveOpen(state) && state.comparisons.length === 3 && hasClues(state, "export", "account", "witness")) {
     mark(state, "S013");
-    reveal(state, "record");
+    reveal(state, "record", at);
   }
   if (replied(state, "record")) {
     const final = state.answers.record.choice;
@@ -104,7 +109,7 @@ export function send(state, id, choice, at, delay) {
   if (state.ending || !own(state.unlocked, id) || !own(story[id].choices, choice) || state.answers[id]) return false;
   const response = story[id].choices[choice];
   state.answers[id] = {
-    choice, ready: false, shown: 0, sent: ++state.minute, received: null,
+    choice, ready: false, shown: 0, sent: timestamp(state, at), received: null,
     provisional: id === "record" && choice === "source" && !corroborated(state),
   };
   state.relations[story[id].who] = (state.relations[story[id].who] ?? 0) + response.trust;
@@ -127,6 +132,8 @@ export function unlock(state) {
   state.location = "phone";
   if (!Object.hasOwn(state.unlocked, "knock")) {
     state.unlocked.knock = 0;
+    const now = Date.now();
+    state.times = { 0: now, "-43": now - 43 * 60000, "-149": now - 149 * 60000 };
     mark(state, "S002");
   }
   if (state.tutorial === "unlock") state.tutorial = "messages";
@@ -156,12 +163,12 @@ export function tick(state, at, delay) {
     changed = true;
     if (event.kind === "call" && state.call === "scheduled") {
       state.call = "ringing";
-      state.callAt = ++state.minute;
+      state.callAt = timestamp(state, event.at);
     }
     if (event.kind === "reply" && state.answers[event.id] && !state.answers[event.id].ready) {
       const answer = state.answers[event.id];
       const lines = responseLines(state, event.id);
-      answer.received = ++state.minute;
+      answer.received = timestamp(state, event.at);
       answer.shown++;
       answer.ready = answer.shown === lines.length;
       if (!answer.ready) state.pending.push({ ...event, at: event.at + Math.round(delay * .65) });
@@ -200,6 +207,7 @@ export function readSave(raw) {
       !Object.entries(state.answers).every(([id, a]) => a.ready || state.pending.some(e => e.kind === "reply" && e.id === id)) ||
       (state.call === "scheduled" && !state.pending.some(e => e.kind === "call")) ||
       (state.ending && !replied(state, "record"))) return null;
+    if (!state.times || typeof state.times !== "object" || Array.isArray(state.times)) state.times = {};
     if (!validChapter(state.ending, state.chapter)) delete state.chapter;
     return state;
   } catch { return null; }
@@ -255,4 +263,14 @@ export function advanceChapter(state, choice) {
     state.chapter = { step: "decision", answer: chapter.answer };
   } else return false;
   return true;
+}
+
+export function localTime(timestamp = Date.now()) {
+  const date = new Date(timestamp);
+  return [date.getHours(), date.getMinutes()].map(n => String(n).padStart(2, "0")).join(":");
+}
+
+export function messageTime(state, minute) {
+  const time = state.times?.[minute];
+  return Number.isFinite(time) ? localTime(time) : clock(minute);
 }

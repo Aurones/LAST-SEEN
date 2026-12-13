@@ -278,3 +278,18 @@ body { background: radial-gradient(ellipse at 50% 30%, #26323b, #080b10 78%) fix
 .still { width: 100%; border-radius: 12px; }
 .routes summary { padding: 14px 0; cursor: pointer; }
 .routes .letter { margin: 8px 0; }
+
+#system.coaching .gesture span { background: #0667df; box-shadow: 0 0 0 5px #0873ed30; }
+.status .signals { display: flex; align-items: center; gap: 5px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.signals svg { width: 34px; }
+.charge { border: 1px solid currentColor; border-radius: 5px; padding: 1px 3px; line-height: 1.1; }
+.device-note { font-size: 13px; line-height: 1.4; color: var(--muted); padding: 8px 16px; }
+#incoming {
+  position: absolute; z-index: 6; top: calc(44px + env(safe-area-inset-top)); inset-inline: 12px;
+  padding: 13px 17px; text-align: left; border-radius: 19px; background: #f7f8fff2;
+  color: #141721; box-shadow: 0 5px 24px #10192c36; backdrop-filter: blur(18px);
+  animation: arrive .25s ease-out;
+}
+#incoming strong::after { content: "сейчас"; float: right; color: #555d6d; font-size: 12px; font-weight: 400; }
+#incoming span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+@keyframes arrive { from { opacity: 0; transform: translateY(-45px); } }

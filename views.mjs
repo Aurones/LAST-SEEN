@@ -1,6 +1,6 @@
 import { people, story, endings, morning, closing } from "./people.mjs";
 import { photos, articles, oldNotes, clues, connections } from "./materials.mjs";
-import { availableClue, archiveOpen, clock, replied, responseLines, VERSION } from "./game.mjs";
+import { availableClue, archiveOpen, localTime, messageTime, replied, responseLines, VERSION } from "./game.mjs";
 
 const glyphs = {
   messages: '<path d="M5 5h14a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-7l-5 4v-4H5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z" fill="currentColor" stroke="none"/>',
@@ -25,7 +25,7 @@ const appGlyph = { photos: "photo", calls: "phone" };
 const avatar = (state, id) => id === "unknown" && !replied(state, "claim")
   ? '<span class="avatar unknown" aria-hidden="true">?</span>'
   : `<img class="avatar" src="./assets/${people[id].avatar}.jpg" alt="" width="42" height="42">`;
-const name = (state, id) => id === "unknown" && replied(state, "claim") ? people.unknown.revealed : people[id].name;
+export const name = (state, id) => id === "unknown" && replied(state, "claim") ? people.unknown.revealed : people[id].name;
 const button = (label, action, id = "", style = "", attrs = "") =>
   `<button type="button" class="${style}" data-action="${action}" data-id="${id}" ${attrs}>${label}</button>`;
 const go = (label, id, style = "", attrs = "") => button(label, "open", id, style, attrs);
@@ -75,10 +75,10 @@ function threadView(state, settings, ui) {
     const node = story[id];
     const answer = state.answers[id];
     const attachment = { pavel: "ledger", denis: "witness", markAgain: "account" }[id];
-    return `${stamp(id === "knock" ? "Сегодня, 21:41" : clock(state.unlocked[id]))}
+    return `${stamp(messageTime(state, state.unlocked[id]))}
       ${node.lines.map(line => bubble(line)).join("")}
       ${answer ? bubble(node.choices[answer.choice].text, true) +
-        `<p class="receipt">${answer.ready ? "Прочитано" : "Доставлено"} · ${clock(answer.sent)}</p>` +
+        `<p class="receipt">${answer.ready ? "Прочитано" : "Доставлено"} · ${messageTime(state, answer.sent)}</p>` +
         responseLines(state, id).slice(0, answer.shown).map(line => bubble(line)).join("") +
         (answer.ready ? "" : '<p class="typing" aria-label="Собеседник набирает сообщение"><i></i><i></i><i></i></p>') : ""}
       ${attachment && availableClue(state, attachment) ? `<aside class="attachment">${svg("folder")}<div>
@@ -95,7 +95,7 @@ function threadView(state, settings, ui) {
   ${hint(state, settings, "choose", "Выбери реплику. Она появится в поле сообщения.")}
   ${hint(state, settings, "send", "Нажми стрелку, чтобы отправить выбранный ответ.")}
   ${hint(state, settings, "wait", "У собеседника появился индикатор набора. Дождись ответа.")}
-  ${hint(state, settings, "home", "Нажми нижнюю полоску, чтобы вернуться домой.")}
+  ${hint(state, settings, "home", "Нажми нижнюю полоску с синей подсветкой, чтобы вернуться домой.")}
   <section class="composer" aria-label="Ответ">${options}<div class="compose"><span>${esc(draft || "Сообщение")}</span>
     ${button(svg("send"), "send", nodeId ?? "", "send", `aria-label="Отправить ответ" ${draft ? "" : "disabled"}`)}</div></section>`;
 }
@@ -117,7 +117,7 @@ export function view(page, state, settings, ui) {
     intro: () => `<section class="cover content-cover intro"><p class="kicker">23 НОЯБРЯ</p><h1 tabindex="-1">Кому ты дал<br>свой телефон?</h1>
       <p>Десять дней назад у служебной лестницы нашли Дениса. Через три минуты с твоего телефона ушла фотография. Ты её не отправлял.</p>
       ${go("Взять телефон", "lock", "menu-primary")}</section>`,
-    lock: () => `<section class="lock"><div class="lock-clock" aria-label="Понедельник, 23 ноября, 21:41">${svg("lock")}<p>Понедельник, 23 ноября</p><h1 tabindex="-1">21:41</h1></div>
+    lock: () => `<section class="lock"><div class="lock-clock">${svg("lock")}<p id="today"></p><h1 tabindex="-1" data-clock>${localTime()}</h1></div>
       <button class="lock-notification" data-action="unlock"><span class="app-icon messages">${svg("messages")}</span>
         <span><strong>Неизвестный номер</strong><small>Ты дома?</small></span><small>сейчас</small></button>
       <div class="lock-help"><p>Проведи вверх, чтобы разблокировать телефон</p>${button("Разблокировать", "unlock", "", "lock-button")}</div></section>`,
@@ -143,7 +143,7 @@ export function view(page, state, settings, ui) {
         const isUnread = entry.time > (state.read[entry.who] ?? -Infinity);
         return button(`<span class="unread-dot ${isUnread ? "visible" : ""}"></span>${avatar(state, entry.who)}
           <span class="chat-copy"><strong>${display}</strong><span>${esc(entry.latest)}</span></span>
-          <time>${clock(entry.time)}</time>`, "thread", entry.who, "chat-row",
+          <time>${messageTime(state, entry.time)}</time>`, "thread", entry.who, "chat-row",
           `data-search="${esc(display + " " + entry.nodes.flatMap(id => story[id].lines).join(" ") + " " + entry.latest)}" ${isUnread ? 'aria-description="Непрочитанное сообщение"' : ""}`);
       }).join("")}<p id="no-results" class="empty" hidden>Переписки не найдены.</p></div>`,
     thread: () => threadView(state, settings, ui),
@@ -164,7 +164,7 @@ export function view(page, state, settings, ui) {
         ${ui.metadata || tutorialPhoto ? `<section class="metadata"><h2>${p.title}</h2><p>${p.detail}</p>${p.clue ? saved(state, p.clue) : ""}</section>` : ""}`;
     },
     calls: () => `${head("Телефон")}<div class="tabs">${go("Недавние", "calls", "selected")}${go("Контакты", "contacts")}</div>
-      ${state.call && !["scheduled","ringing","active"].includes(state.call) ? `<article class="call-row">${avatar(state, "pavel")}<div><strong>Павел</strong><p>23 ноября · ${clock(state.callAt)} · ${state.call === "declined" ? "Пропущенный" : "Входящий"}</p></div></article>` : ""}
+      ${state.call && !["scheduled","ringing","active"].includes(state.call) ? `<article class="call-row">${avatar(state, "pavel")}<div><strong>Павел</strong><p>${messageTime(state, state.callAt)} · ${state.call === "declined" ? "Пропущенный" : "Входящий"}</p></div></article>` : ""}
       ${oldCalls.map(([who, time, kind]) => `<article class="call-row">${avatar(state, who)}<div><strong>${name(state, who)}</strong><p>${time} · ${kind}</p></div></article>`).join("")}${saved(state, "call")}`,
     contacts: () => `${head("Контакты")}<div class="tabs">${go("Недавние", "calls")}${go("Контакты", "contacts", "selected")}</div>
       ${threads(state).sort((a, b) => name(state, a.who).localeCompare(name(state, b.who), "ru")).map(({who}) =>
@@ -254,6 +254,9 @@ export function view(page, state, settings, ui) {
       <div class="settings-list">
         <label>Громкость <input id="volume" type="range" min="0" max="100" value="${settings.volume}"></label>
         <label>Сюжетные паузы <select id="speed"><option value="normal" ${settings.speed === "normal" ? "selected" : ""}>Обычные</option><option value="fast" ${settings.speed === "fast" ? "selected" : ""}>Короткие</option><option value="instant" ${settings.speed === "instant" ? "selected" : ""}>Без пауз</option></select></label>
+        <label>Уведомления вне игры <input id="alerts" type="checkbox" role="switch" ${settings.alerts && globalThis.Notification?.permission === "granted" ? "checked" : ""} ${ui.canNotify ? "" : "disabled"}></label>
+        <p class="device-note">${ui.canNotify ? "Пока вкладка работает в фоне. В игре сообщения появляются сверху." : "В этом браузере доступны баннеры внутри игры."}</p>
+        <p class="device-note" id="charge-source"></p>
         <label>Подсказки <input id="hints" type="checkbox" role="switch" ${settings.hints ? "checked" : ""}></label>
         <label>Плавные анимации <input id="motion" type="checkbox" role="switch" ${settings.motion ? "checked" : ""}></label>
         ${button("Повторить обучение", "teach", "", "setting-button")}
