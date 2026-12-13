@@ -1,7 +1,7 @@
-const CACHE = "last-seen-episode01-1.4.0";
+const CACHE = "last-seen-episode01-1.4.1";
 const entry = "./index.html";
 const files = [
-  entry, "./style.css?v=1.4", "./script.mjs?v=1.4", "./game.mjs", "./views.mjs",
+  entry, "./style.css?v=1.4.1", "./script.mjs?v=1.4.1", "./game.mjs", "./views.mjs",
   "./people.mjs", "./materials.mjs", "./manifest.webmanifest",
   ...["wallpaper.svg", "icon.svg", "icon-192.png", "icon-512.png", "parking.jpg",
     "flat.jpg", "tram.jpg", "coffee.jpg", "vera.jpg", "mark.jpg", "alina.jpg",

@@ -61,10 +61,21 @@ navigator.getBattery?.().then(manager => {
 }).catch(() => {});
 setInterval(refreshDevice, 1000);
 
-let bannerTimer;
+let bannerTimer, bannerDrag;
+let suppressTap = false;
+function resetDrag() {
+  bannerDrag = null;
+  incoming.style.translate = "";
+  incoming.style.opacity = "";
+}
+function expireBanner() {
+  dismissBanner();
+  showNext();
+}
 const queue = new Map();
 function dismissBanner() {
   clearTimeout(bannerTimer);
+  resetDrag();
   incoming.hidden = true;
   incoming.querySelector("strong").textContent = "";
   incoming.querySelector("span").textContent = "";
@@ -87,7 +98,7 @@ function showNext() {
   incoming.querySelector("strong").textContent = name(state, who);
   incoming.querySelector("span").textContent = line;
   incoming.hidden = false;
-  bannerTimer = setTimeout(() => { dismissBanner(); showNext(); }, 3700);
+  bannerTimer = setTimeout(expireBanner, 3700);
 }
 function alertPlayer(who, line, event) {
   if (document.hidden && !practice && settings.alerts && ui.canNotify && Notification.permission === "granted") {
@@ -109,7 +120,39 @@ phone.addEventListener("pointerdown", event => {
     showNext();
   }
 });
-incoming.addEventListener("click", () => {
+incoming.addEventListener("pointerdown", event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  incoming.setPointerCapture(event.pointerId);
+  clearTimeout(bannerTimer);
+  suppressTap = false;
+  bannerDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+});
+incoming.addEventListener("pointermove", event => {
+  if (bannerDrag?.id !== event.pointerId) return;
+  const dx = event.clientX - bannerDrag.x;
+  const dy = event.clientY - bannerDrag.y;
+  if (Math.hypot(dx, dy) < 8 && !suppressTap) return;
+  suppressTap = true;
+  const horizontal = Math.abs(dx) > Math.abs(dy);
+  const offset = horizontal ? dx : Math.min(0, dy);
+  incoming.style.translate = horizontal ? offset + "px 0" : "0 " + offset + "px";
+  incoming.style.opacity = String(Math.max(.25, 1 - Math.abs(offset) / (horizontal ? 200 : 65)));
+});
+function finishDrag(event) {
+  if (bannerDrag?.id !== event.pointerId) return;
+  const dx = Math.abs(event.clientX - bannerDrag.x);
+  const dy = event.clientY - bannerDrag.y;
+  const swipe = event.type === "pointerup" && (dy <= -26 || dx >= 48);
+  suppressTap ||= swipe || event.type !== "pointerup";
+  resetDrag();
+  if (swipe) expireBanner();
+  else bannerTimer = setTimeout(expireBanner, 3700);
+}
+incoming.addEventListener("pointerup", finishDrag);
+incoming.addEventListener("pointercancel", finishDrag);
+incoming.addEventListener("lostpointercapture", finishDrag);
+incoming.addEventListener("click", event => {
+  if (event.detail && suppressTap) return;
   const who = incoming.dataset.who;
   dismissBanner();
   visitMessage(who);

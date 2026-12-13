@@ -1,7 +1,7 @@
 import { story } from "./people.mjs";
 import { clues } from "./materials.mjs";
 
-export const VERSION = "1.4";
+export const VERSION = "1.4.1";
 export const SAVE_KEY = "lastseen_episode01";
 export const LEGACY_KEY = "lastseen_save";
 export const SETTINGS_KEY = "lastseen_preferences";
