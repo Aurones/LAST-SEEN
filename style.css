@@ -285,6 +285,7 @@ body { background: radial-gradient(ellipse at 50% 30%, #26323b, #080b10 78%) fix
 .charge { border: 1px solid currentColor; border-radius: 5px; padding: 1px 3px; line-height: 1.1; }
 .device-note { font-size: 13px; line-height: 1.4; color: var(--muted); padding: 8px 16px; }
 #incoming {
+  touch-action: none; user-select: none; -webkit-user-select: none;
   position: absolute; z-index: 6; top: calc(8px + env(safe-area-inset-top)); inset-inline: 12px;
   padding: 13px 17px; text-align: left; border-radius: 19px; background: #f7f8fff2;
   color: #141721; box-shadow: 0 5px 24px #10192c36; backdrop-filter: blur(18px);

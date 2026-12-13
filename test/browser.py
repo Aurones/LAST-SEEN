@@ -215,6 +215,17 @@ def run(browser, url, screenshots, engine, network_cutoff):
         click(page, "article", "search")
         click(page, "collect", "news")
         expect(page.locator("#incoming")).to_have_attribute("data-who", "unknown")
+        box = page.locator("#incoming").bounding_box()
+        x, y = box["x"] + box["width"]/2, box["y"] + box["height"] * .8
+        dx, dy = {"source": (0, -36), "blame": (-90, 0), "withdraw": (90, 0)}[final]
+        before = page.evaluate("JSON.parse(localStorage.lastseen_episode01).read")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + dx, y + dy, steps=5)
+        page.mouse.up()
+        expect(page.locator("#incoming")).to_be_hidden()
+        wait_page(page, "article")
+        assert page.evaluate("JSON.parse(localStorage.lastseen_episode01).read") == before
         open_app(page, "browser")
         click(page, "open", "history")
         expect(page.get_by_role("button", name="Полиция ищет очевидцев у «Северного»")).to_be_visible()
@@ -365,7 +376,7 @@ def run(browser, url, screenshots, engine, network_cutoff):
     wait_page(offline, "menu")
     offline.wait_for_function("navigator.serviceWorker.controller !== null", timeout=15000)
     offline.evaluate("""async () => {
-        const cache = await caches.open("last-seen-episode01-1.4.0");
+        const cache = await caches.open("last-seen-episode01-1.4.1");
         await cache.put("./index.html", new Response("<h1>OUTDATED</h1>", {headers: {"Content-Type": "text/html"}}));
     }""")
     offline.reload()
